@@ -23,7 +23,38 @@ Born from a Reddit thread and months of iteration, **The Agency** is a collectio
 
 ## ⚡ Quick Start
 
-### Option 1: Use with Claude Code (Recommended)
+### Option 1: Multi-Agent n8n Workflow (Auto-Select Mode) 🤖
+
+**自動的に最適なエージェントを選択し、統合回答を生成するワークフロー**
+
+```bash
+# エージェントファイルをコピー
+cp -r agency-agents/* ~/.claude/agents/
+
+# n8nワークフローをインポート
+# n8n-workflows/multi-agent-orchestrator.json をn8nにインポート
+# 詳細: n8n-workflows/README.md を参照
+```
+
+**使い方**:
+```bash
+# API経由でチャット入力
+curl -X POST https://your-n8n.com/webhook/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Reactでダッシュボードを作りたい"}'
+```
+
+ワークフローが自動的に:
+1. 📋 入力内容を分析
+2. 🎯 最適なエージェント（1〜3個）を選択
+3. 🤖 各エージェントが並列に回答生成
+4. 🎨 統合された最終回答を返す
+
+👉 **[n8nワークフロー詳細はこちら](n8n-workflows/README.md)**
+
+---
+
+### Option 2: Use with Claude Code (Manual Mode)
 
 ```bash
 # Copy agents to your Claude Code directory
@@ -33,7 +64,9 @@ cp -r agency-agents/* ~/.claude/agents/
 # "Hey Claude, activate Frontend Developer mode and help me build a React component"
 ```
 
-### Option 2: Use as Reference
+---
+
+### Option 3: Use as Reference
 
 Each agent file contains:
 - Identity & personality traits
@@ -296,13 +329,15 @@ Each agent is designed with:
 
 ## 🗺️ Roadmap
 
+- [x] Multi-agent n8n workflow with auto-selection (✨ **New!**)
 - [ ] Interactive agent selector web tool
-- [ ] Multi-agent workflow examples
+- [ ] Slack/Discord bot integration
 - [ ] Video tutorials on agent design
 - [ ] Community agent marketplace
 - [ ] Agent "personality quiz" for project matching
-- [ ] Integration examples with popular tools
+- [ ] Integration examples with popular tools (Zapier, Make.com)
 - [ ] "Agent of the Week" showcase series
+- [ ] Streaming responses in n8n workflow
 
 ---
 

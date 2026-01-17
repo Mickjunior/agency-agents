@@ -1,0 +1,235 @@
+{
+  "name": "Multi-Agent Orchestrator",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "chat",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook - Chat Input",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "multi-agent-chat"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "user-message",
+              "name": "userMessage",
+              "value": "={{ $json.body.message }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "extract-message",
+      "name": "Extract Message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "resource": "message",
+        "model": "claude-sonnet-4-5-20250929",
+        "prompt": "=You are an Agent Selector for a multi-agent system.\n\nAvailable agents:\n1. Frontend Developer - React/Vue/Angular, UI, performance optimization\n2. Backend Architect - System design, databases, APIs, cloud infrastructure\n3. DevOps Automator - CI/CD, infrastructure automation, cloud ops\n4. Mobile App Builder - iOS/Android development, cross-platform frameworks\n5. AI Engineer - ML models, AI integration, data pipelines\n6. Growth Hacker - User acquisition, viral marketing, analytics\n7. Content Creator - Multi-platform content, copywriting, storytelling\n8. Social Media Strategist - Twitter/LinkedIn campaigns, engagement\n9. Product Sprint Prioritizer - Sprint planning, feature prioritization\n10. UX Researcher - User research, usability testing, insights\n11. UI Designer - Visual design, component libraries, interfaces\n12. Analytics Reporter - Data analysis, dashboards, KPIs\n13. Support Responder - Customer support, issue resolution\n14. Project Shepherd - Cross-functional coordination, timelines\n15. QA Specialist - Quality assurance, testing, bug tracking\n\nUser message: {{ $json.userMessage }}\n\nAnalyze the user's message and select 1-3 most relevant agents to handle this request.\n\nRespond ONLY with a JSON array of agent objects:\n[\n  {\n    \"name\": \"Agent Name\",\n    \"reason\": \"Why this agent is needed\"\n  }\n]\n\nExample:\n[\n  {\"name\": \"Frontend Developer\", \"reason\": \"User needs React component\"},\n  {\"name\": \"Backend Architect\", \"reason\": \"API integration required\"}\n]",
+        "options": {
+          "maxTokens": 1000,
+          "temperature": 0.3
+        }
+      },
+      "id": "agent-selector",
+      "name": "Agent Selector",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1,
+      "position": [650, 300],
+      "credentials": {
+        "anthropicApi": {
+          "id": "1",
+          "name": "Anthropic API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Claude's response to extract selected agents\nconst response = $input.first().json.response;\n\n// Try to extract JSON array from response\nlet selectedAgents = [];\n\ntry {\n  // Look for JSON array in the response\n  const jsonMatch = response.match(/\\[\\s*{[\\s\\S]*}\\s*\\]/);\n  if (jsonMatch) {\n    selectedAgents = JSON.parse(jsonMatch[0]);\n  }\n} catch (error) {\n  console.error('Failed to parse agent selection:', error);\n  // Fallback: select a general purpose agent\n  selectedAgents = [{\n    name: \"Frontend Developer\",\n    reason: \"Default fallback agent\"\n  }];\n}\n\n// Load agent definitions from files\nconst fs = require('fs');\nconst path = require('path');\n\nconst agentMap = {\n  \"Frontend Developer\": \"engineering/engineering-frontend-developer.md\",\n  \"Backend Architect\": \"engineering/engineering-backend-architect.md\",\n  \"DevOps Automator\": \"engineering/engineering-devops-automator.md\",\n  \"Mobile App Builder\": \"engineering/engineering-mobile-app-builder.md\",\n  \"AI Engineer\": \"engineering/engineering-ai-engineer.md\",\n  \"Growth Hacker\": \"marketing/marketing-growth-hacker.md\",\n  \"Content Creator\": \"marketing/marketing-content-creator.md\",\n  \"Social Media Strategist\": \"marketing/marketing-social-media-strategist.md\",\n  \"Product Sprint Prioritizer\": \"product/product-sprint-prioritizer.md\",\n  \"UX Researcher\": \"design/design-ux-researcher.md\",\n  \"UI Designer\": \"design/design-ui-designer.md\",\n  \"Analytics Reporter\": \"specialized/specialized-analytics-reporter.md\",\n  \"Support Responder\": \"support/support-responder.md\",\n  \"Project Shepherd\": \"project-management/project-management-project-shepherd.md\",\n  \"QA Specialist\": \"testing/testing-reality-checker.md\"\n};\n\nconst agentsBasePath = '/home/user/.claude/agents';\n\n// Prepare output with agent details\nconst output = selectedAgents.map(agent => {\n  const agentFile = agentMap[agent.name];\n  let agentPrompt = \"Agent definition not found\";\n  \n  if (agentFile) {\n    try {\n      const fullPath = path.join(agentsBasePath, agentFile);\n      agentPrompt = fs.readFileSync(fullPath, 'utf8');\n    } catch (error) {\n      console.error(`Failed to load agent ${agent.name}:`, error);\n    }\n  }\n  \n  return {\n    agentName: agent.name,\n    reason: agent.reason,\n    agentPrompt: agentPrompt,\n    userMessage: $input.first().json.userMessage\n  };\n});\n\nreturn output;"
+      },
+      "id": "prepare-agents",
+      "name": "Prepare Agent Execution",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "resource": "message",
+        "model": "claude-sonnet-4-5-20250929",
+        "prompt": "={{ $json.agentPrompt }}\n\n---\n\nYou are now acting as {{ $json.agentName }}.\n\nUser request: {{ $json.userMessage }}\n\nProvide your expert response as this agent. Be specific, actionable, and stay in character.",
+        "options": {
+          "maxTokens": 4000,
+          "temperature": 0.7
+        }
+      },
+      "id": "agent-executor",
+      "name": "Execute Agent",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1,
+      "position": [1050, 300],
+      "credentials": {
+        "anthropicApi": {
+          "id": "1",
+          "name": "Anthropic API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Aggregate all agent responses\nconst items = $input.all();\n\nconst agentResponses = items.map(item => ({\n  agent: item.json.agentName,\n  reason: item.json.reason,\n  response: item.json.response\n}));\n\nconst userMessage = items[0].json.userMessage;\n\nreturn [{\n  json: {\n    userMessage: userMessage,\n    agentResponses: agentResponses,\n    agentCount: agentResponses.length\n  }\n}];"
+      },
+      "id": "aggregate-responses",
+      "name": "Aggregate Agent Responses",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "resource": "message",
+        "model": "claude-sonnet-4-5-20250929",
+        "prompt": "=You are a Master Orchestrator synthesizing responses from multiple specialist agents.\n\nOriginal user request: {{ $json.userMessage }}\n\nAgent responses ({{ $json.agentCount }} agents consulted):\n\n{% for response in $json.agentResponses %}\n---\n**{{ response.agent }}** (Selected because: {{ response.reason }})\n\n{{ response.response }}\n\n{% endfor %}\n\n---\n\nYour task:\n1. Synthesize the agent responses into a coherent, unified answer\n2. Highlight where agents complement each other\n3. Note any conflicts or trade-offs between approaches\n4. Provide a clear, actionable final recommendation\n5. Credit the contributing agents where relevant\n\nProvide a professional, well-structured response that combines the best insights from all agents.",
+        "options": {
+          "maxTokens": 8000,
+          "temperature": 0.5
+        }
+      },
+      "id": "synthesizer",
+      "name": "Synthesize Final Response",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1,
+      "position": [1450, 300],
+      "credentials": {
+        "anthropicApi": {
+          "id": "1",
+          "name": "Anthropic API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"userMessage\": \"{{ $json.userMessage }}\",\n  \"selectedAgents\": {{ $json.agentResponses | map(attribute='agent') | join(', ') }},\n  \"agentCount\": {{ $json.agentCount }},\n  \"synthesizedResponse\": \"{{ $json.response }}\",\n  \"timestamp\": \"{{ $now.toISO() }}\"\n}",
+        "options": {}
+      },
+      "id": "webhook-response",
+      "name": "Return Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1650, 300]
+    }
+  ],
+  "connections": {
+    "Webhook - Chat Input": {
+      "main": [
+        [
+          {
+            "node": "Extract Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Message": {
+      "main": [
+        [
+          {
+            "node": "Agent Selector",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent Selector": {
+      "main": [
+        [
+          {
+            "node": "Prepare Agent Execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Agent Execution": {
+      "main": [
+        [
+          {
+            "node": "Execute Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Agent": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Agent Responses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Agent Responses": {
+      "main": [
+        [
+          {
+            "node": "Synthesize Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synthesize Final Response": {
+      "main": [
+        [
+          {
+            "node": "Return Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "id": "multi-agent",
+      "name": "Multi-Agent System"
+    }
+  ],
+  "meta": {
+    "instanceId": "agency-agents-orchestrator"
+  }
+}
